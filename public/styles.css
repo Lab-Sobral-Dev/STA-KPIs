@@ -65,7 +65,8 @@ body { margin: 0; background: var(--claro); font-family: 'Ubuntu', sans-serif; c
 .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
 .stat .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--cinza); font-weight: 500; }
 .stat .value { font-size: 24px; font-weight: 700; color: var(--texto); margin-top: 8px; line-height: 1.15; }
-.stat .value--nome { font-size: 16px; color: var(--laranja); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat { min-width: 0; }
+.stat .value--nome { font-size: 16px; color: var(--laranja); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .stat .sub { font-size: 11px; color: var(--cinza); margin-top: 4px; }
 .stat--destaque .value { color: var(--laranja); }
 
