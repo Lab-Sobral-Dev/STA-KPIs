@@ -55,8 +55,8 @@ body { margin: 0; background: var(--claro); font-family: 'Ubuntu', sans-serif; c
 .filtros { display: flex; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
 .campo { display: flex; flex-direction: column; gap: 6px; }
 .campo label { font-size: 11px; color: var(--cinza); font-weight: 500; }
-.campo input { font-family: 'Ubuntu', sans-serif; border: 1px solid var(--claro); background: var(--claro); border-radius: 6px; padding: 8px 10px; font-size: 13px; color: var(--texto); }
-.campo input:focus { outline: 1.5px solid var(--laranja); background: var(--branco); }
+.campo input, .campo select { font-family: 'Ubuntu', sans-serif; border: 1px solid var(--claro); background: var(--claro); border-radius: 6px; padding: 8px 10px; font-size: 13px; color: var(--texto); }
+.campo input:focus, .campo select:focus { outline: 1.5px solid var(--laranja); background: var(--branco); }
 
 .btn-outline { font-family: 'Ubuntu', sans-serif; border: 1.5px solid var(--laranja); border-radius: 6px; background: var(--branco); color: var(--laranja); font-weight: 700; font-size: 13px; padding: 9px 18px; cursor: pointer; height: fit-content; }
 .btn-outline:hover { background: var(--laranja-fraco); }
@@ -106,6 +106,7 @@ body { margin: 0; background: var(--claro); font-family: 'Ubuntu', sans-serif; c
 .mon-form { margin-top: 16px; display: flex; flex-direction: column; gap: 14px; }
 .mon-campos { display: flex; flex-wrap: wrap; gap: 14px; }
 .mon-campos .campo input { width: 9.5rem; }
+.mon-campos .campo select { width: 19rem; }
 .mon-acoes { display: flex; gap: 10px; flex-wrap: wrap; }
 .btn-primario { font-family: 'Ubuntu', sans-serif; border: 1.5px solid var(--laranja); border-radius: 6px; background: var(--laranja); color: var(--branco); font-weight: 700; font-size: 13px; padding: 9px 22px; cursor: pointer; }
 .btn-primario:hover { filter: brightness(.95); }
@@ -122,5 +123,5 @@ body { margin: 0; background: var(--claro); font-family: 'Ubuntu', sans-serif; c
 .mon-periodo { color: var(--cinza); font-size: 11px; }
 .mon-legenda { margin: 12px 0 0; padding-left: 18px; font-size: 12px; color: var(--cinza); line-height: 1.7; }
 @media (max-width: 520px) {
-  .mon-campos .campo, .mon-campos .campo input { width: 100%; }
+  .mon-campos .campo, .mon-campos .campo input, .mon-campos .campo select { width: 100%; }
 }

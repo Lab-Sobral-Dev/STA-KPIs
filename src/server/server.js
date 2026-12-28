@@ -12,6 +12,7 @@ const { createOperacionalRouter } = require('./routes/operacional');
 const { createMonitoramentoStore } = require('./monitoramento');
 const { createMonitoramentoRouter } = require('./routes/monitoramento');
 const acoplamento = require('./acoplamento');
+const { createTecnicos } = require('./tecnicos');
 
 const PORT = process.env.PORT || 3000;
 // Por padrao, so aceita conexoes locais: o painel nao tem autenticacao e fala
@@ -55,7 +56,8 @@ function main() {
   app.use('/api/auth', acoplamento.authRouter(acopla));
   app.use(acoplamento.exigirSessao(acopla));
   app.use(express.static(path.join(__dirname, '..', '..', 'public')));
-  app.use('/api/monitoramento', createMonitoramentoRouter({ store: monitoramentoStore }));
+  const tecnicos = createTecnicos({ hanaClient, queryBuilder, store: monitoramentoStore });
+  app.use('/api/monitoramento', createMonitoramentoRouter({ store: monitoramentoStore, tecnicos }));
   app.use('/api', createApiRouter({ hanaClient, cache, queryBuilder }));
   app.use('/api/operacional', createOperacionalRouter({
     getData: () => {

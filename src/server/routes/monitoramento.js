@@ -13,12 +13,17 @@ function parseId(value) {
   return id;
 }
 
-function createMonitoramentoRouter({ store }) {
+function createMonitoramentoRouter({ store, tecnicos }) {
   const router = express.Router();
   router.use(express.json({ limit: '32kb' }));
 
   router.get('/fichas', (req, res) => {
     res.json(FICHAS);
+  });
+
+  // Precisa vir antes de '/:ficha'.
+  router.get('/tecnicos', (req, res, next) => {
+    tecnicos.listar().then((lista) => res.json(lista), next);
   });
 
   router.get('/:ficha', (req, res) => {

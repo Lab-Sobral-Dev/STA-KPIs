@@ -6,13 +6,14 @@ const { DatabaseSync } = require('node:sqlite');
 const { assertDate } = require('./queries');
 
 // Definicao das fichas de monitoramento (espelho dos formularios em papel da manutencao).
-// tipo 'hora' = HH:MM; tipo 'numero' = valor digitado; leitura: true = contador acumulado,
+// tipo 'tecnico' = id do tecnico no SAP (o nome e gravado junto); tipo 'hora' = HH:MM; tipo 'numero' = valor digitado; leitura: true = contador acumulado,
 // cujo consumo e a diferenca para a leitura anterior (mesmo que de outro mes).
 const FICHAS = [
   {
     id: 'horas',
     titulo: 'Horas trabalhadas no STA',
     campos: [
+      { key: 'tecnico', label: 'Técnico', tipo: 'tecnico' },
       { key: 'entrada', label: 'Hora de entrada', tipo: 'hora' },
       { key: 'saida', label: 'Hora de saída', tipo: 'hora' },
     ],
@@ -100,7 +101,9 @@ function chaveDe(label) {
 for (const ficha of FICHAS) {
   ficha.colunas = [];
   for (const campo of ficha.campos) {
-    ficha.colunas.push({ key: campo.key, label: campo.label, formato: campo.tipo === 'hora' ? 'hora' : 'decimal' });
+    ficha.colunas.push(campo.tipo === 'tecnico'
+      ? { key: `${campo.key}_nome`, label: campo.label, formato: 'texto' }
+      : { key: campo.key, label: campo.label, formato: campo.tipo === 'hora' ? 'hora' : 'decimal' });
     if (campo.leitura) {
       const consumo = { key: `consumo_${campo.key}`, label: 'Consumo', formato: 'decimal', consumoDe: campo.key };
       ficha.derivados.push(consumo);
@@ -133,13 +136,22 @@ function minutos(hhmm) {
   return h * 60 + m;
 }
 
-function validarRegistro(ficha, body) {
+// `anteriores` sao os valores ja gravados (na edicao): o tecnico deles continua valido
+// mesmo que tenha saido do cadastro do SAP.
+function validarRegistro(ficha, body, tecnicos, anteriores) {
   const data = body?.data;
   assertDate(data, 'data');
   const valores = {};
   for (const campo of ficha.campos) {
     const v = body.valores?.[campo.key];
-    if (campo.tipo === 'hora') {
+    if (campo.tipo === 'tecnico') {
+      const nome = anteriores && anteriores[campo.key] === v
+        ? anteriores[`${campo.key}_nome`]
+        : tecnicos.find((t) => t.id === v)?.nome;
+      if (!nome) throw erro(400, `${campo.label}: selecione um técnico da lista.`);
+      valores[campo.key] = v;
+      valores[`${campo.key}_nome`] = nome;
+    } else if (campo.tipo === 'hora') {
       if (typeof v !== 'string' || !HORA_RE.test(v)) throw erro(400, `${campo.label}: informe a hora no formato HH:MM.`);
       valores[campo.key] = v;
     } else {
@@ -167,6 +179,11 @@ function createMonitoramentoStore({ dbPath }) {
       atualizado_em TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_monitoramento_ficha_data ON monitoramento_registros (ficha, data);
+    CREATE TABLE IF NOT EXISTS monitoramento_tecnicos (
+      id INTEGER PRIMARY KEY,
+      nome TEXT NOT NULL,
+      especialidade TEXT NOT NULL
+    );
   `);
 
   const listStmt = db.prepare('SELECT id, data, valores FROM monitoramento_registros WHERE ficha = ? AND data >= ? AND data < ?');
@@ -178,6 +195,28 @@ function createMonitoramentoStore({ dbPath }) {
   const insertStmt = db.prepare('INSERT INTO monitoramento_registros (ficha, data, valores, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?)');
   const updateStmt = db.prepare('UPDATE monitoramento_registros SET data = ?, valores = ?, atualizado_em = ? WHERE id = ? AND ficha = ?');
   const deleteStmt = db.prepare('DELETE FROM monitoramento_registros WHERE id = ? AND ficha = ?');
+
+  const valoresStmt = db.prepare('SELECT valores FROM monitoramento_registros WHERE id = ? AND ficha = ?');
+  const tecnicosStmt = db.prepare('SELECT id, nome, especialidade FROM monitoramento_tecnicos ORDER BY nome');
+  const limparTecnicosStmt = db.prepare('DELETE FROM monitoramento_tecnicos');
+  const tecnicoStmt = db.prepare('INSERT INTO monitoramento_tecnicos (id, nome, especialidade) VALUES (?, ?, ?)');
+
+  // Copia local do cadastro do SAP, para o lancamento nao parar se o SAP cair.
+  function listarTecnicos() {
+    return tecnicosStmt.all().map((t) => ({ id: Number(t.id), nome: t.nome, especialidade: t.especialidade }));
+  }
+
+  function salvarTecnicos(lista) {
+    db.exec('BEGIN');
+    try {
+      limparTecnicosStmt.run();
+      for (const t of lista) tecnicoStmt.run(t.id, t.nome, t.especialidade);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
 
   function parseRows(rows) {
     return rows.map((r) => ({ id: Number(r.id), data: r.data, valores: JSON.parse(r.valores) }));
@@ -203,7 +242,7 @@ function createMonitoramentoStore({ dbPath }) {
 
   function criar(fichaId, body) {
     const ficha = getFicha(fichaId);
-    const { data, valores } = validarRegistro(ficha, body);
+    const { data, valores } = validarRegistro(ficha, body, listarTecnicos());
     garantirUnicoPorDia(ficha, data, null);
     const agora = new Date().toISOString();
     const r = insertStmt.run(ficha.id, data, JSON.stringify(valores), agora, agora);
@@ -212,7 +251,8 @@ function createMonitoramentoStore({ dbPath }) {
 
   function atualizar(fichaId, id, body) {
     const ficha = getFicha(fichaId);
-    const { data, valores } = validarRegistro(ficha, body);
+    const atual = valoresStmt.get(id, ficha.id);
+    const { data, valores } = validarRegistro(ficha, body, listarTecnicos(), atual && JSON.parse(atual.valores));
     garantirUnicoPorDia(ficha, data, id);
     const r = updateStmt.run(data, JSON.stringify(valores), new Date().toISOString(), id, ficha.id);
     if (r.changes === 0) throw erro(404, 'registro nao encontrado.');
@@ -226,7 +266,9 @@ function createMonitoramentoStore({ dbPath }) {
     return { id };
   }
 
-  return { listarMes, criar, atualizar, excluir };
+  const fechar = () => db.close();
+
+  return { listarMes, criar, atualizar, excluir, listarTecnicos, salvarTecnicos, fechar };
 }
 
 function ordenar(registros) {

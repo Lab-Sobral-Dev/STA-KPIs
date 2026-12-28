@@ -105,7 +105,17 @@ function createQueryBuilder(schema) {
     `);
   }
 
-  return { buildComprasSql, buildFluxoCaixaSql };
+  // Tecnicos do cadastro de manutencao (a mesma tabela usada no relatorio de OS).
+  function buildTecnicosSql() {
+    return normalizeSql(`
+      SELECT "DocEntry", "U_AGN_NOME", "U_AGN_ESPECIALIDADE"
+      FROM ${t('@AGN_TECNICO')}
+      WHERE "Canceled" = 'N' AND TRIM(IFNULL("U_AGN_NOME", '')) <> ''
+      ORDER BY "U_AGN_NOME"
+    `);
+  }
+
+  return { buildComprasSql, buildFluxoCaixaSql, buildTecnicosSql };
 }
 
 module.exports = { assertDate, createQueryBuilder, wrapAsCount };

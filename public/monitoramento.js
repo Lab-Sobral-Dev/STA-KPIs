@@ -23,6 +23,7 @@
   const decFmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 
   let fichas = [];
+  let tecnicos = [];
   let fichaAtual = null;
   let registros = [];
   let editandoId = null;
@@ -68,7 +69,7 @@
 
   function formatar(valor, formato) {
     if (valor === null || valor === undefined) return '—';
-    if (formato === 'hora') return valor;
+    if (formato === 'hora' || formato === 'texto') return valor;
     if (formato === 'duracao') {
       const h = Math.floor(valor / 60);
       const m = valor % 60;
@@ -93,14 +94,46 @@
     `).join('');
   }
 
+  function campoHtml(c) {
+    const rotulo = `<label for="campo-${c.key}">${escapeHtml(c.label)}</label>`;
+    if (c.tipo === 'tecnico') return `<div class="campo">${rotulo}<select id="campo-${c.key}" required></select></div>`;
+    if (c.tipo === 'hora') return `<div class="campo">${rotulo}<input type="time" id="campo-${c.key}" required></div>`;
+    return `<div class="campo">${rotulo}<input type="text" inputmode="decimal" autocomplete="off" id="campo-${c.key}" class="campo-numero"></div>`;
+  }
+
+  // `atual` e o tecnico do registro em edicao, que pode nao estar mais no cadastro.
+  function preencherTecnicos(select, atual) {
+    const escolhido = atual ? String(atual.id) : select.value;
+    const lista = atual && !tecnicos.some((t) => t.id === atual.id) ? [...tecnicos, atual] : tecnicos;
+    select.innerHTML = '<option value="">Selecione</option>' + lista.map((t) => `<option value="${t.id}">${
+      escapeHtml(t.especialidade ? `${t.nome} – ${t.especialidade}` : t.nome)}</option>`).join('');
+    select.value = escolhido;
+  }
+
+  async function carregarTecnicos() {
+    try {
+      tecnicos = await requisitar('/api/monitoramento/tecnicos');
+    } catch (err) {
+      setStatus('', `Não foi possível carregar os técnicos do SAP: ${err.message}`);
+      return;
+    }
+    for (const c of fichaAtual.campos) {
+      if (c.tipo === 'tecnico') preencherTecnicos(document.getElementById(`campo-${c.key}`));
+    }
+  }
+
   function renderForm() {
     els.campos.innerHTML = [
       `<div class="campo"><label for="campo-data">Data</label><input type="date" id="campo-data" required></div>`,
-      ...fichaAtual.campos.map((c) => (c.tipo === 'hora'
-        ? `<div class="campo"><label for="campo-${c.key}">${escapeHtml(c.label)}</label><input type="time" id="campo-${c.key}" required></div>`
-        : `<div class="campo"><label for="campo-${c.key}">${escapeHtml(c.label)}</label><input type="text" inputmode="decimal" autocomplete="off" id="campo-${c.key}" class="campo-numero"></div>`)),
+      ...fichaAtual.campos.map(campoHtml),
     ].join('');
     limparForm();
+    if (fichaAtual.campos.some((c) => c.tipo === 'tecnico')) {
+      for (const c of fichaAtual.campos) {
+        if (c.tipo === 'tecnico') preencherTecnicos(document.getElementById(`campo-${c.key}`));
+      }
+      carregarTecnicos();
+    }
   }
 
   function limparForm() {
@@ -116,7 +149,10 @@
     document.getElementById('campo-data').value = registro.data;
     for (const c of fichaAtual.campos) {
       const v = registro.valores[c.key];
-      document.getElementById(`campo-${c.key}`).value = c.tipo === 'hora' ? v : numeroParaInput(v);
+      const input = document.getElementById(`campo-${c.key}`);
+      if (c.tipo === 'tecnico') preencherTecnicos(input, v ? { id: v, nome: registro.valores[`${c.key}_nome`] } : null);
+      if (c.tipo === 'tecnico' && !v) input.value = '';
+      else if (c.tipo !== 'tecnico') input.value = c.tipo === 'hora' ? v : numeroParaInput(v);
     }
     els.btnSalvar.textContent = 'Salvar alteração';
     els.btnCancelar.hidden = false;
@@ -129,7 +165,10 @@
     const valores = {};
     for (const c of fichaAtual.campos) {
       const bruto = document.getElementById(`campo-${c.key}`).value;
-      if (c.tipo === 'hora') {
+      if (c.tipo === 'tecnico') {
+        if (!bruto) throw new Error(`Informe: ${c.label}.`);
+        valores[c.key] = Number(bruto);
+      } else if (c.tipo === 'hora') {
         if (!bruto) throw new Error(`Informe: ${c.label}.`);
         valores[c.key] = bruto;
       } else {
